@@ -38,7 +38,10 @@
   @keyframes pulse { 50% { opacity: .55; } }
   .hint { font-size: 12px; color: var(--muted); margin: 8px 2px 0; line-height: 1.4; }
   .amount-wrap { position: relative; }
-  .amount-wrap input { font-family: var(--serif); font-size: 30px; padding-right: 52px; }
+  .amount-wrap input { font-family: var(--serif); font-size: 30px; padding-right: 52px; padding-left: 62px; }
+  .amount-wrap input.neg { color: #2E7D32; }
+  .sign { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: 0;
+          border-radius: 12px; background: var(--hover); color: var(--text); font-size: 22px; }
   .amount-wrap span { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 17px; }
   .field { margin-bottom: 14px; }
   .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
@@ -98,7 +101,8 @@
 <section class="card">
   <div class="field">
     <label for="amount">Összeg</label>
-    <div class="amount-wrap"><input id="amount" type="text" inputmode="numeric" placeholder="0"><span>Ft</span></div>
+    <div class="amount-wrap"><button type="button" class="sign" id="sign" aria-label="Előjel váltása">±</button><input id="amount" type="text" inputmode="numeric" placeholder="0"><span>Ft</span></div>
+    <p class="hint" id="signHint" style="display:none">Negatív tétel (visszatérítés / jóváírás)</p>
   </div>
   <div class="field">
     <div class="label">Kategória</div>
@@ -235,8 +239,9 @@ function renderList() {
 
   const sums = {};
   items.forEach(e => sums[e.kategoria] = (sums[e.kategoria] || 0) + e.osszeg);
-  $("monthBar").innerHTML = CAT_NAMES.filter(c => sums[c])
-    .map(c => `<div style="width:${100 * sums[c] / total}%;background:${CATEGORIES.find(x => x[0] === c)[1]}"></div>`).join("");
+  const posTotal = CAT_NAMES.reduce((s, c) => s + Math.max(sums[c] || 0, 0), 0) || 1;
+  $("monthBar").innerHTML = CAT_NAMES.filter(c => sums[c] > 0)
+    .map(c => `<div style="width:${100 * sums[c] / posTotal}%;background:${CATEGORIES.find(x => x[0] === c)[1]}"></div>`).join("");
 
   if (!items.length) { $("list").innerHTML = `<div class="empty">Még nincs tétel ebben a hónapban ☕</div>`; return; }
   $("list").innerHTML = "";
@@ -247,7 +252,7 @@ function renderList() {
     row.className = "item";
     row.innerHTML = `<i style="background:${color}"></i>
       <div class="t"><div class="n"></div><div class="c">${d} · ${e.kategoria}${e.pending ? " · ⏳" : ""}</div></div>
-      <div class="a">${fmtHuf(e.osszeg)}</div>`;
+      <div class="a" style="${e.osszeg < 0 ? "color:#2E7D32" : ""}">${fmtHuf(e.osszeg)}</div>`;
     row.querySelector(".n").textContent = e.nev || e.kategoria;
     if (e.number) {
       const x = document.createElement("button");
@@ -284,22 +289,33 @@ function renderChips() {
   });
 }
 
+function updateSign() {
+  const neg = String($("amount").value).trim().startsWith("-");
+  $("amount").classList.toggle("neg", neg);
+  $("signHint").style.display = neg ? "block" : "none";
+}
+function toggleSign() {
+  const v = String($("amount").value).trim();
+  $("amount").value = v.startsWith("-") ? v.slice(1) : "-" + v;
+  updateSign();
+}
+
 function resetForm() {
   $("quick").value = ""; $("amount").value = ""; $("name").value = "";
   $("date").value = localISODate(new Date());
-  selectedCat = null; renderChips();
+  selectedCat = null; renderChips(); updateSign();
 }
 
 function applyQuick() {
   const r = parseQuick($("quick").value);
-  if (r.amount) $("amount").value = r.amount;
+  if (r.amount) { $("amount").value = r.amount; updateSign(); }
   if (r.category) { selectedCat = r.category; renderChips(); }
   $("name").value = r.name || "";
 }
 
 async function save() {
   const amount = parseAmount($("amount").value);
-  if (!amount || amount <= 0) return toast("Add meg az összeget");
+  if (!amount) return toast("Add meg az összeget");
   if (!selectedCat) return toast("Válassz kategóriát");
   const entry = { osszeg: amount, kategoria: selectedCat, nev: $("name").value.trim(),
                   datum: $("date").value || localISODate(new Date()) };
@@ -363,6 +379,8 @@ function toast(msg) {
 $("quick").addEventListener("input", applyQuick);
 $("quick").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("quick").blur(); } });
 $("mic").onclick = startDictation;
+$("sign").onclick = toggleSign;
+$("amount").addEventListener("input", updateSign);
 $("save").onclick = save;
 $("openSettings").onclick = openSettings;
 $("s_save").onclick = saveSettings;

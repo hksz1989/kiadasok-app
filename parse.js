@@ -85,10 +85,11 @@ function parseQuick(text) {
   const mask = (a, b) => { cuts.push([a, b]); n = n.slice(0, a) + " ".repeat(b - a) + n.slice(b); };
   let amount = null, category = null, aliasWord = null;
 
-  const m = /(\d{1,3}(?:[ . ]\d{3})+|\d+)(?:[,.]\d+)?(\s*(?:ezer|e)(?![a-z0-9]))?(\s*(?:ft|forint|huf)(?![a-z0-9])\.?)?/.exec(n);
+  const m = /(-\s*|−\s*|minusz\s+|minus\s+)?(\d{1,3}(?:[ . ]\d{3})+|\d+)(?:[,.]\d+)?(\s*(?:ezer|e)(?![a-z0-9]))?(\s*(?:ft|forint|huf)(?![a-z0-9])\.?)?/.exec(n);
   if (m) {
-    amount = parseInt(m[1].replace(/[ . ]/g, ""), 10);
-    if (m[2]) amount *= 1000;
+    amount = parseInt(m[2].replace(/[ . ]/g, ""), 10);
+    if (m[3]) amount *= 1000;
+    if (m[1]) amount = -amount;
     mask(m.index, m.index + m[0].length);
   }
   for (const [pat, name, isName] of PATTERNS) {
@@ -113,10 +114,14 @@ function parseQuick(text) {
 
 function parseAmount(v) {
   if (typeof v === "number") return Math.round(v);
-  let s = String(v || "").toLowerCase().replace(/ /g, " ").replace(/(ft|huf|forint)\.?/g, "").replace(/ /g, "");
+  let s = String(v || "").toLowerCase().replace(/ /g, " ").replace(/−/g, "-")
+    .replace(/(ft|huf|forint)\.?/g, "").replace(/ /g, "");
+  let sign = 1;
+  const sm = /^(-|minusz|mínusz)/.exec(s);
+  if (sm) { sign = -1; s = s.slice(sm[0].length); }
   if (/^\d{1,3}([.,]\d{3})+$/.test(s)) s = s.replace(/[.,]/g, "");
   const x = parseFloat(s.replace(",", "."));
-  return isNaN(x) ? null : Math.round(x);
+  return isNaN(x) ? null : sign * Math.round(x);
 }
 
 // GitHub issue → tétel (ugyanaz a logika, mint az asztali appban)
@@ -137,7 +142,7 @@ function parseIssue(issue) {
     if (!("osszeg" in data)) return null;
   }
   const amount = parseAmount(data.osszeg);
-  if (!amount || amount <= 0) return null;
+  if (!amount) return null;
   let datum = (String(data.datum || "").match(/(\d{4})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})/) || [])
     .slice(1).map((x, i) => i ? x.padStart(2, "0") : x).join("-");
   if (!datum) datum = localISODate(new Date(issue.created_at));
