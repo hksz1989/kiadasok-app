@@ -1,20 +1,20 @@
 // Kategóriák, színek és a "gyors bevitel" értelmező (diktált szövegből összeg + kategória + név)
 
 const CATEGORIES = [
-  ["Fahéj", "#B9764A"],
-  ["Közlekedés", "#7A93A8"],
-  ["Szórakozás", "#B27C93"],
-  ["Eating Out", "#E3A16F"],
-  ["Egészség", "#8DA48A"],
-  ["Bori (Baba)", "#E8AEB3"],
-  ["Bevásárlás", "#C9A45E"],
-  ["Utazás", "#5F8C8A"],
-  ["Ajándékok", "#C46A5E"],
-  ["Önmagunk", "#9C89B8"],
-  ["Lakhatás", "#8A6F5A"],
-  ["Rezsi", "#D6C08E"],
-  ["Autó", "#5E6B73"],
-  ["Egyéb", "#A8A29A"],
+  ["Fahéj", "#A0522D"],
+  ["Közlekedés", "#1E88E5"],
+  ["Szórakozás", "#8E24AA"],
+  ["Eating Out", "#FB8C00"],
+  ["Egészség", "#43A047"],
+  ["Bori (Baba)", "#F48FB1"],
+  ["Bevásárlás", "#FDD835"],
+  ["Utazás", "#00ACC1"],
+  ["Ajándékok", "#E53935"],
+  ["Önmagunk", "#D81B60"],
+  ["Lakhatás", "#283593"],
+  ["Rezsi", "#827717"],
+  ["Autó", "#37474F"],
+  ["Egyéb", "#9E9E9E"],
 ];
 
 // Kulcsszavak, amikből a kategóriát kitalálja (ékezet nélkül, kisbetűvel).
@@ -38,6 +38,19 @@ const ALIASES = {
 
 const CAT_NAMES = CATEGORIES.map(c => c[0]);
 const CAT_COLOR = Object.fromEntries(CATEGORIES);
+
+// Világos kategóriaszíneken (pl. sárga) a kijelölt gomb felirata sötét legyen
+if (typeof document !== "undefined") {
+  const rules = CATEGORIES.map(([, c]) => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+    if (0.299 * r + 0.587 * g + 0.114 * b <= 170) return "";
+    return `.chip.on[style*="rgb(${r}, ${g}, ${b})"]{color:#3A3029 !important}` +
+           `.chip.on[style*="rgb(${r}, ${g}, ${b})"] i{background:#3A3029 !important}`;
+  }).join("");
+  const st = document.createElement("style");
+  st.textContent = rules;
+  document.head.appendChild(st);
+}
 
 function normChar(c) {
   const r = c.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
