@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Kiadások">
+<meta name="theme-color" content="#F5EEE4">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Kiadások</title>
+<style>
+  :root {
+    --bg: #F5EEE4; --card: #FFFAF3; --text: #4A3F35; --muted: #9A8B7C; --line: #E6DACB;
+    --accent: #B9764A; --accent-dark: #9E6239; --hover: #F3E9DC;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); }
+  body { padding: calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+  header { display: flex; align-items: center; justify-content: space-between; margin: 6px 4px 14px; }
+  h1 { font-family: var(--serif); font-weight: normal; font-size: 30px; margin: 0; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .icon-btn { border: 0; background: var(--card); width: 42px; height: 42px; border-radius: 50%;
+              font-size: 19px; color: var(--muted); box-shadow: 0 1px 0 var(--line); }
+  .card { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 14px;
+          box-shadow: 0 1px 0 var(--line), 0 6px 20px rgba(120, 90, 60, .06); }
+  label, .label { display: block; font-size: 12px; color: var(--muted); margin: 0 0 6px 2px; letter-spacing: .02em; }
+  input { width: 100%; border: 1px solid var(--line); background: #fff; border-radius: 14px; padding: 12px 14px;
+          font: 17px var(--sans); color: var(--text); outline: none; -webkit-appearance: none; appearance: none; }
+  input:focus { border-color: var(--accent); }
+  .quick { display: flex; gap: 8px; }
+  .mic { flex: 0 0 52px; border: 0; border-radius: 14px; background: var(--accent); color: #fff; font-size: 22px; }
+  .mic.listening { animation: pulse 1s infinite; background: #C46A5E; }
+  @keyframes pulse { 50% { opacity: .55; } }
+  .hint { font-size: 12px; color: var(--muted); margin: 8px 2px 0; line-height: 1.4; }
+  .amount-wrap { position: relative; }
+  .amount-wrap input { font-family: var(--serif); font-size: 30px; padding-right: 52px; }
+  .amount-wrap span { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 17px; }
+  .field { margin-bottom: 14px; }
+  .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .chip { border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 9px 6px; font: 13px var(--sans);
+          color: var(--text); display: flex; align-items: center; gap: 6px; justify-content: flex-start; min-height: 40px; text-align: left; }
+  .chip i { flex: 0 0 10px; height: 10px; border-radius: 50%; }
+  .chip.on { color: #fff; border-color: transparent; font-weight: 600; }
+  .chip.on i { background: rgba(255, 255, 255, .85) !important; }
+  .save { width: 100%; border: 0; border-radius: 16px; background: var(--accent); color: #fff; padding: 16px;
+          font: 600 17px var(--sans); margin-top: 4px; }
+  .save:active { background: var(--accent-dark); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .month-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .month-head h2 { font-family: var(--serif); font-weight: normal; font-size: 20px; margin: 0; }
+  .month-head b { font-family: var(--serif); color: var(--accent); font-size: 20px; }
+  .bar { display: flex; height: 8px; border-radius: 6px; overflow: hidden; background: var(--line); margin: 6px 0 12px; }
+  .item { display: flex; align-items: center; gap: 10px; padding: 11px 2px; border-top: 1px solid var(--line); }
+  .item i { flex: 0 0 11px; height: 11px; border-radius: 50%; }
+  .item .t { flex: 1; min-width: 0; }
+  .item .n { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .c { font-size: 12px; color: var(--muted); }
+  .item .a { font-weight: 600; font-size: 15px; white-space: nowrap; }
+  .item .x { border: 0; background: none; color: var(--muted); font-size: 18px; padding: 4px 6px; }
+  .empty { color: var(--muted); font-size: 14px; text-align: center; padding: 14px 0 4px; }
+  .pill { display: inline-block; background: var(--hover); color: var(--muted); font-size: 12px; border-radius: 10px; padding: 3px 9px; }
+  .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translate(-50%, 30px);
+           background: var(--text); color: #fff; padding: 12px 18px; border-radius: 14px; font-size: 15px; opacity: 0;
+           transition: all .25s; pointer-events: none; max-width: 90vw; text-align: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .sheet-bg { position: fixed; inset: 0; background: rgba(74, 63, 53, .35); display: none; align-items: flex-end; z-index: 10; }
+  .sheet-bg.open { display: flex; }
+  .sheet { background: var(--bg); width: 100%; border-radius: 22px 22px 0 0; padding: 20px 18px calc(env(safe-area-inset-bottom) + 20px); }
+  .sheet h2 { font-family: var(--serif); font-weight: normal; margin: 0 0 4px; }
+  .sheet .field { margin-bottom: 12px; }
+  .ghost { width: 100%; border: 0; background: none; color: var(--muted); font: 15px var(--sans); padding: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Kiadások</h1>
+    <div class="sub" id="status">&nbsp;</div>
+  </div>
+  <button class="icon-btn" id="openSettings" aria-label="Beállítások">⚙︎</button>
+</header>
+
+<section class="card">
+  <label for="quick">Gyors bevitel – mondd vagy írd</label>
+  <div class="quick">
+    <input id="quick" type="text" autocomplete="off" placeholder="pl. 4500 eating out pizza">
+    <button class="mic" id="mic" aria-label="Diktálás">🎙</button>
+  </div>
+  <p class="hint">Összeg + kategória + megnevezés, bármilyen sorrendben. Ha a 🎙 nem indul, koppints a mezőbe és használd a billentyűzet mikrofon gombját.</p>
+</section>
+
+<section class="card">
+  <div class="field">
+    <label for="amount">Összeg</label>
+    <div class="amount-wrap"><input id="amount" type="text" inputmode="numeric" placeholder="0"><span>Ft</span></div>
+  </div>
+  <div class="field">
+    <div class="label">Kategória</div>
+    <div class="chips" id="chips"></div>
+  </div>
+  <div class="row2">
+    <div class="field">
+      <label for="name">Megnevezés</label>
+      <input id="name" type="text" placeholder="pl. Pizza">
+    </div>
+    <div class="field">
+      <label for="date">Dátum</label>
+      <input id="date" type="date">
+    </div>
+  </div>
+  <button class="save" id="save">Mentés</button>
+</section>
+
+<section class="card">
+  <div class="month-head"><h2 id="monthTitle">Ebben a hónapban</h2><b id="monthTotal">–</b></div>
+  <div class="bar" id="monthBar"></div>
+  <div id="list"><div class="empty">Betöltés…</div></div>
+</section>
+
+<div class="sheet-bg" id="sheet">
+  <div class="sheet">
+    <h2>Beállítások</h2>
+    <p class="hint" style="margin:0 0 14px">Ugyanaz a GitHub repó és token, mint az asztali appban. Csak ezen a telefonon tárolódik.</p>
+    <div class="field"><label>GitHub felhasználónév</label><input id="s_owner" autocapitalize="off" autocorrect="off"></div>
+    <div class="field"><label>Adat-repó neve</label><input id="s_repo" autocapitalize="off" autocorrect="off" placeholder="kiadasok-adat"></div>
+    <div class="field"><label>Token (github_pat_…)</label><input id="s_token" type="password" autocapitalize="off" autocorrect="off"></div>
+    <button class="save" id="s_save">Mentés és tesztelés</button>
+    <button class="ghost" id="s_close">Bezárás</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="parse.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const MONTHS = ["Január","Február","Március","Április","Május","Június","Július","Augusztus","Szeptember","Október","November","December"];
+let selectedCat = null;
+let recent = [];
+
+// ---------- tárolás ----------
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+const settings = () => store.get("kt_settings", { owner: "", repo: "kiadasok-adat", token: "" });
+const configured = () => { const s = settings(); return s.owner && s.repo && s.token; };
+
+// ---------- GitHub ----------
+async function api(method, path, body) {
+  const s = settings();
+  const res = await fetch(`https://api.github.com/repos/${s.owner}/${s.repo}${path}`, {
+    method,
+    headers: { "Authorization": `Bearer ${s.token}`, "Accept": "application/vnd.github+json",
+               "X-GitHub-Api-Version": "2022-11-28", ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const msg = { 401: "Hibás vagy lejárt token", 403: "A tokennek nincs jogosultsága", 404: "A repó nem található" }[res.status] || `GitHub hiba (${res.status})`;
+    const err = new Error(msg); err.status = res.status; throw err;
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+function payload(e) {
+  return {
+    title: `${fmtHuf(e.osszeg)} · ${e.kategoria} · ${e.nev}`.slice(0, 250),
+    body: JSON.stringify({ osszeg: e.osszeg, kategoria: e.kategoria, nev: e.nev, datum: e.datum, forras: "iphone" }),
+  };
+}
+
+// ---------- offline sor ----------
+let flushing = false;
+async function flush() {
+  if (flushing || !configured()) return updateStatus();
+  flushing = true;
+  let q = store.get("kt_queue", []);
+  try {
+    while (q.length) {
+      await api("POST", "/issues", payload(q[0]));
+      q.shift();
+      store.set("kt_queue", q);
+    }
+  } catch (e) {
+    if (e.status) toast("⚠ " + e.message);
+  } finally {
+    flushing = false;
+    updateStatus();
+  }
+}
+
+function updateStatus() {
+  const n = store.get("kt_queue", []).length;
+  $("status").textContent = !configured() ? "Állítsd be a GitHubot ⚙︎"
+    : n ? `⏳ ${n} tétel feltöltésre vár` : (navigator.onLine ? "Szinkronban ✓" : "Offline");
+}
+
+// ---------- havi lista ----------
+async function loadRecent() {
+  renderList();
+  if (!configured() || !navigator.onLine) return;
+  const now = new Date();
+  const cutoff = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const out = [];
+  try {
+    for (let page = 1; page <= 10; page++) {
+      const items = await api("GET", `/issues?state=open&per_page=100&page=${page}`);
+      for (const it of items) { const e = parseIssue(it); if (e) out.push(e); }
+      if (items.length < 100 || new Date(items[items.length - 1].created_at) < cutoff) break;
+    }
+    recent = out;
+    store.set("kt_recent", recent);
+  } catch (e) {
+    if (e.status) toast("⚠ " + e.message);
+  }
+  renderList();
+}
+
+function renderList() {
+  const now = new Date();
+  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const queued = store.get("kt_queue", []).map(e => ({ ...e, pending: true }));
+  const items = [...queued, ...recent].filter(e => e.datum.startsWith(ym))
+    .sort((a, b) => b.datum.localeCompare(a.datum) || (b.number || 1e9) - (a.number || 1e9));
+  const total = items.reduce((s, e) => s + e.osszeg, 0);
+  $("monthTitle").textContent = MONTHS[now.getMonth()];
+  $("monthTotal").textContent = fmtHuf(total);
+
+  const sums = {};
+  items.forEach(e => sums[e.kategoria] = (sums[e.kategoria] || 0) + e.osszeg);
+  $("monthBar").innerHTML = CAT_NAMES.filter(c => sums[c])
+    .map(c => `<div style="width:${100 * sums[c] / total}%;background:${CATEGORIES.find(x => x[0] === c)[1]}"></div>`).join("");
+
+  if (!items.length) { $("list").innerHTML = `<div class="empty">Még nincs tétel ebben a hónapban ☕</div>`; return; }
+  $("list").innerHTML = "";
+  items.slice(0, 30).forEach(e => {
+    const color = CATEGORIES.find(x => x[0] === e.kategoria)[1];
+    const d = e.datum.slice(5).replace("-", ".") + ".";
+    const row = document.createElement("div");
+    row.className = "item";
+    row.innerHTML = `<i style="background:${color}"></i>
+      <div class="t"><div class="n"></div><div class="c">${d} · ${e.kategoria}${e.pending ? " · ⏳" : ""}</div></div>
+      <div class="a">${fmtHuf(e.osszeg)}</div>`;
+    row.querySelector(".n").textContent = e.nev || e.kategoria;
+    if (e.number) {
+      const x = document.createElement("button");
+      x.className = "x"; x.textContent = "×"; x.setAttribute("aria-label", "Törlés");
+      x.onclick = () => removeEntry(e);
+      row.appendChild(x);
+    }
+    $("list").appendChild(row);
+  });
+  if (items.length > 30) $("list").insertAdjacentHTML("beforeend", `<div class="empty"><span class="pill">+ ${items.length - 30} további – az asztali appban</span></div>`);
+}
+
+async function removeEntry(e) {
+  if (!confirm(`Törlöd ezt a tételt?\n${e.nev || e.kategoria} – ${fmtHuf(e.osszeg)}`)) return;
+  try {
+    await api("PATCH", `/issues/${e.number}`, { state: "closed", state_reason: "not_planned" });
+    recent = recent.filter(r => r.number !== e.number);
+    renderList();
+    toast("Törölve");
+  } catch (err) { toast("⚠ " + (err.status ? err.message : "Nincs internet")); }
+}
+
+// ---------- űrlap ----------
+function renderChips() {
+  $("chips").innerHTML = "";
+  CATEGORIES.forEach(([name, color]) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (selectedCat === name ? " on" : "");
+    if (selectedCat === name) b.style.background = color;
+    b.innerHTML = `<i style="background:${color}"></i><span></span>`;
+    b.querySelector("span").textContent = name;
+    b.onclick = () => { selectedCat = selectedCat === name ? null : name; renderChips(); };
+    $("chips").appendChild(b);
+  });
+}
+
+function resetForm() {
+  $("quick").value = ""; $("amount").value = ""; $("name").value = "";
+  $("date").value = localISODate(new Date());
+  selectedCat = null; renderChips();
+}
+
+function applyQuick() {
+  const r = parseQuick($("quick").value);
+  if (r.amount) $("amount").value = r.amount;
+  if (r.category) { selectedCat = r.category; renderChips(); }
+  $("name").value = r.name || "";
+}
+
+async function save() {
+  const amount = parseAmount($("amount").value);
+  if (!amount || amount <= 0) return toast("Add meg az összeget");
+  if (!selectedCat) return toast("Válassz kategóriát");
+  const entry = { osszeg: amount, kategoria: selectedCat, nev: $("name").value.trim(),
+                  datum: $("date").value || localISODate(new Date()) };
+  const q = store.get("kt_queue", []);
+  q.push(entry);
+  store.set("kt_queue", q);
+  resetForm();
+  renderList();
+  if (navigator.vibrate) navigator.vibrate(15);
+  await flush();
+  const left = store.get("kt_queue", []).length;
+  toast(left ? "Elmentve – feltöltöm, amint lesz net ⏳" : `Mentve ✓  ${fmtHuf(entry.osszeg)} · ${entry.kategoria}`);
+  if (!left) loadRecent();
+}
+
+// ---------- diktálás ----------
+function startDictation() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { $("quick").focus(); return toast("Használd a billentyűzet 🎙 gombját"); }
+  try {
+    const rec = new SR();
+    rec.lang = "hu-HU"; rec.interimResults = true; rec.maxAlternatives = 1;
+    $("mic").classList.add("listening");
+    rec.onresult = ev => {
+      $("quick").value = Array.from(ev.results).map(r => r[0].transcript).join(" ");
+      applyQuick();
+    };
+    rec.onerror = () => { $("quick").focus(); toast("Használd a billentyűzet 🎙 gombját"); };
+    rec.onend = () => $("mic").classList.remove("listening");
+    rec.start();
+  } catch (e) {
+    $("mic").classList.remove("listening");
+    $("quick").focus();
+  }
+}
+
+// ---------- beállítások ----------
+function openSettings() {
+  const s = settings();
+  $("s_owner").value = s.owner; $("s_repo").value = s.repo; $("s_token").value = s.token;
+  $("sheet").classList.add("open");
+}
+async function saveSettings() {
+  store.set("kt_settings", { owner: $("s_owner").value.trim(), repo: $("s_repo").value.trim(), token: $("s_token").value.trim() });
+  try {
+    await api("GET", "/issues?per_page=1");
+    $("sheet").classList.remove("open");
+    toast("Kapcsolat rendben ✓");
+    flush(); loadRecent();
+  } catch (e) { toast("⚠ " + (e.status ? e.message : "Nincs internet")); }
+  updateStatus();
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+// ---------- indulás ----------
+$("quick").addEventListener("input", applyQuick);
+$("quick").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("quick").blur(); } });
+$("mic").onclick = startDictation;
+$("save").onclick = save;
+$("openSettings").onclick = openSettings;
+$("s_save").onclick = saveSettings;
+$("s_close").onclick = () => $("sheet").classList.remove("open");
+window.addEventListener("online", () => { flush(); loadRecent(); });
+window.addEventListener("offline", updateStatus);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { flush(); loadRecent(); } });
+
+recent = store.get("kt_recent", []);
+resetForm();
+updateStatus();
+if (!configured()) openSettings(); else { flush(); loadRecent(); }
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
