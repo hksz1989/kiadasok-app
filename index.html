@@ -58,6 +58,20 @@
   .month-head h2 { font-family: var(--serif); font-weight: normal; font-size: 20px; margin: 0; }
   .month-head b { font-family: var(--serif); color: var(--accent); font-size: 20px; }
   .bar { display: flex; height: 8px; border-radius: 6px; overflow: hidden; background: var(--line); margin: 6px 0 12px; }
+  .month-nav { display: flex; align-items: center; justify-content: space-between; }
+  .month-nav .mt { text-align: center; }
+  .month-nav h2 { font-family: var(--serif); font-weight: normal; font-size: 22px; margin: 0; }
+  .nav { border: 0; background: var(--hover); width: 40px; height: 40px; border-radius: 50%; font-size: 22px; color: var(--text); }
+  .month-total { font-family: var(--serif); color: var(--accent); font-size: 32px; text-align: center; margin: 10px 0 2px; }
+  .cat { display: flex; align-items: center; gap: 9px; padding: 7px 4px; border-radius: 10px; font-size: 14px; }
+  .cat.on { background: var(--hover); font-weight: 600; }
+  .cat i { flex: 0 0 10px; height: 10px; border-radius: 50%; }
+  .cat .cn { flex: 1; }
+  .cat .cp { color: var(--muted); font-size: 12px; width: 38px; text-align: right; }
+  .cat .ca { width: 104px; text-align: right; font-weight: 600; }
+  .list-head { display: flex; justify-content: space-between; align-items: center; margin: 14px 2px 2px;
+               font-family: var(--serif); font-size: 17px; }
+  .link { border: 0; background: none; color: var(--accent); font: 14px var(--sans); padding: 6px 0; }
   .item { display: flex; align-items: center; gap: 10px; padding: 11px 2px; border-top: 1px solid var(--line); }
   .item i { flex: 0 0 11px; height: 11px; border-radius: 50%; }
   .item .t { flex: 1; min-width: 0; }
@@ -122,8 +136,15 @@
 </section>
 
 <section class="card">
-  <div class="month-head"><h2 id="monthTitle">Ebben a hónapban</h2><b id="monthTotal">–</b></div>
+  <div class="month-nav">
+    <button class="nav" id="prevMonth" aria-label="Előző hónap">‹</button>
+    <div class="mt"><h2 id="monthTitle">–</h2><div class="sub" id="monthCount"></div></div>
+    <button class="nav" id="nextMonth" aria-label="Következő hónap">›</button>
+  </div>
+  <div class="month-total" id="monthTotal">–</div>
   <div class="bar" id="monthBar"></div>
+  <div id="cats"></div>
+  <div class="list-head"><span id="listTitle">Tételek</span><button class="link" id="refresh">⟳ Frissítés</button></div>
   <div id="list"><div class="empty">Betöltés…</div></div>
 </section>
 
@@ -145,8 +166,10 @@
 <script>
 const $ = id => document.getElementById(id);
 const MONTHS = ["Január","Február","Március","Április","Május","Június","Július","Augusztus","Szeptember","Október","November","December"];
-let selectedCat = null;
-let recent = [];
+let selectedCat = null;      // űrlapon kiválasztott kategória
+let filterCat = null;        // listaszűrő
+const today = new Date();
+let view = { y: today.getFullYear(), m: today.getMonth() + 1 };
 
 // ---------- tárolás ----------
 const store = {
@@ -155,6 +178,8 @@ const store = {
 };
 const settings = () => store.get("kt_settings", { owner: "", repo: "kiadasok-adat", token: "" });
 const configured = () => { const s = settings(); return s.owner && s.repo && s.token; };
+let all = store.get("kt_all", {});          // issue-szám → tétel (az összes nyitott tétel helyi másolata)
+const saveAll = () => store.set("kt_all", all);
 
 // ---------- GitHub ----------
 async function api(method, path, body) {
@@ -167,10 +192,23 @@ async function api(method, path, body) {
     cache: "no-store",
   });
   if (!res.ok) {
-    const msg = { 401: "Hibás vagy lejárt token", 403: "A tokennek nincs jogosultsága", 404: "A repó nem található" }[res.status] || `GitHub hiba (${res.status})`;
+    let text = "";
+    try { text = await res.text(); } catch (e) {}
+    let msg = { 401: "Hibás vagy lejárt token", 403: "A tokennek nincs jogosultsága", 404: "A repó nem található" }[res.status] || `GitHub hiba (${res.status})`;
+    if (res.status === 429 || (res.status === 403 && /rate limit/i.test(text))) msg = "GitHub-limit – pár perc múlva újrapróbálom";
     const err = new Error(msg); err.status = res.status; throw err;
   }
   return res.status === 204 ? null : res.json();
+}
+
+async function fetchAllPages(query) {
+  const out = [];
+  for (let page = 1; page <= 200; page++) {
+    const items = await api("GET", `/issues?${query}&per_page=100&page=${page}&_=${Date.now()}`);
+    out.push(...items);
+    if (items.length < 100) break;
+  }
+  return out;
 }
 
 function payload(e) {
@@ -178,6 +216,37 @@ function payload(e) {
     title: `${fmtHuf(e.osszeg)} · ${e.kategoria} · ${e.nev}`.slice(0, 250),
     body: JSON.stringify({ osszeg: e.osszeg, kategoria: e.kategoria, nev: e.nev, datum: e.datum, forras: "iphone" }),
   };
+}
+
+// ---------- szinkron: első alkalommal minden, utána csak a változások ----------
+let syncing = false;
+async function sync(full = false) {
+  if (syncing || !configured() || !navigator.onLine) return updateStatus();
+  syncing = true; updateStatus();
+  const started = new Date(Date.now() - 10 * 60000).toISOString();   // 10 perc átfedés a biztonság kedvéért
+  const since = store.get("kt_since", null);
+  const dayOld = Date.now() - store.get("kt_last_full", 0) > 24 * 3600e3;
+  try {
+    if (full || !since || dayOld || !Object.keys(all).length) {
+      const next = {};
+      for (const it of await fetchAllPages("state=open")) { const e = parseIssue(it); if (e) next[e.number] = e; }
+      all = next;
+      store.set("kt_last_full", Date.now());
+    } else {
+      for (const it of await fetchAllPages(`state=all&sort=updated&direction=asc&since=${encodeURIComponent(since)}`)) {
+        if (it.pull_request) continue;
+        const e = it.state === "open" ? parseIssue(it) : null;
+        if (e) all[e.number] = e; else delete all[it.number];
+      }
+    }
+    saveAll();
+    store.set("kt_since", started);
+    store.set("kt_last_sync", Date.now());
+  } catch (e) {
+    toast("⚠ " + (e.status ? e.message : "Nem sikerült frissíteni – van net?"));
+  } finally {
+    syncing = false; updateStatus(); render();
+  }
 }
 
 // ---------- offline sor ----------
@@ -188,7 +257,9 @@ async function flush() {
   let q = store.get("kt_queue", []);
   try {
     while (q.length) {
-      await api("POST", "/issues", payload(q[0]));
+      const issue = await api("POST", "/issues", payload(q[0]));
+      const e = issue && parseIssue(issue);
+      if (e) { all[e.number] = e; saveAll(); }      // azonnal látszik, nem kell a listára várni
       q.shift();
       store.set("kt_queue", q);
     }
@@ -196,61 +267,62 @@ async function flush() {
     if (e.status) toast("⚠ " + e.message);
   } finally {
     flushing = false;
-    updateStatus();
+    updateStatus(); render();
   }
 }
 
 function updateStatus() {
   const n = store.get("kt_queue", []).length;
+  const last = store.get("kt_last_sync", 0);
+  const t = last ? new Date(last).toLocaleTimeString("hu-HU", { hour: "2-digit", minute: "2-digit" }) : "";
   $("status").textContent = !configured() ? "Állítsd be a GitHubot ⚙︎"
-    : n ? `⏳ ${n} tétel feltöltésre vár` : (navigator.onLine ? "Szinkronban ✓" : "Offline");
+    : n ? `⏳ ${n} tétel feltöltésre vár`
+    : syncing ? "Frissítés…"
+    : !navigator.onLine ? "Offline" : `Szinkronban ✓ ${t}`;
 }
 
-// ---------- havi lista ----------
-async function loadRecent() {
-  renderList();
-  if (!configured() || !navigator.onLine) return;
-  const now = new Date();
-  const cutoff = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const out = [];
-  try {
-    for (let page = 1; page <= 10; page++) {
-      const items = await api("GET", `/issues?state=open&per_page=100&page=${page}`);
-      for (const it of items) { const e = parseIssue(it); if (e) out.push(e); }
-      if (items.length < 100 || new Date(items[items.length - 1].created_at) < cutoff) break;
-    }
-    recent = out;
-    store.set("kt_recent", recent);
-  } catch (e) {
-    if (e.status) toast("⚠ " + e.message);
-  }
-  renderList();
-}
-
-function renderList() {
-  const now = new Date();
-  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+// ---------- havi nézet ----------
+function render() {
+  const ym = `${view.y}-${String(view.m).padStart(2, "0")}`;
   const queued = store.get("kt_queue", []).map(e => ({ ...e, pending: true }));
-  const items = [...queued, ...recent].filter(e => e.datum.startsWith(ym))
-    .sort((a, b) => b.datum.localeCompare(a.datum) || (b.number || 1e9) - (a.number || 1e9));
-  const total = items.reduce((s, e) => s + e.osszeg, 0);
-  $("monthTitle").textContent = MONTHS[now.getMonth()];
+  const month = [...queued, ...Object.values(all)].filter(e => e.datum.startsWith(ym));
+  const total = month.reduce((s, e) => s + e.osszeg, 0);
+  $("monthTitle").textContent = `${MONTHS[view.m - 1]} ${view.y}`;
+  $("monthCount").textContent = `${month.length} tétel`;
   $("monthTotal").textContent = fmtHuf(total);
 
   const sums = {};
-  items.forEach(e => sums[e.kategoria] = (sums[e.kategoria] || 0) + e.osszeg);
+  month.forEach(e => sums[e.kategoria] = (sums[e.kategoria] || 0) + e.osszeg);
   const posTotal = CAT_NAMES.reduce((s, c) => s + Math.max(sums[c] || 0, 0), 0) || 1;
   $("monthBar").innerHTML = CAT_NAMES.filter(c => sums[c] > 0)
-    .map(c => `<div style="width:${100 * sums[c] / posTotal}%;background:${CATEGORIES.find(x => x[0] === c)[1]}"></div>`).join("");
+    .map(c => `<div style="width:${100 * sums[c] / posTotal}%;background:${CAT_COLOR[c]}"></div>`).join("");
 
-  if (!items.length) { $("list").innerHTML = `<div class="empty">Még nincs tétel ebben a hónapban ☕</div>`; return; }
-  $("list").innerHTML = "";
-  items.slice(0, 30).forEach(e => {
-    const color = CATEGORIES.find(x => x[0] === e.kategoria)[1];
+  // kategóriánkénti összeg (koppintással szűr)
+  $("cats").innerHTML = "";
+  CAT_NAMES.filter(c => sums[c]).sort((a, b) => sums[b] - sums[a]).forEach(c => {
+    const row = document.createElement("div");
+    row.className = "cat" + (filterCat === c ? " on" : "");
+    row.innerHTML = `<i style="background:${CAT_COLOR[c]}"></i><span class="cn"></span>
+      <span class="cp">${sums[c] > 0 ? Math.round(100 * sums[c] / posTotal) + "%" : ""}</span>
+      <span class="ca" style="${sums[c] < 0 ? "color:#2E7D32" : ""}">${fmtHuf(sums[c])}</span>`;
+    row.querySelector(".cn").textContent = c;
+    row.onclick = () => { filterCat = filterCat === c ? null : c; render(); };
+    $("cats").appendChild(row);
+  });
+
+  const items = month.filter(e => !filterCat || e.kategoria === filterCat)
+    .sort((a, b) => b.datum.localeCompare(a.datum) || (b.number || 1e9) - (a.number || 1e9));
+  $("listTitle").textContent = filterCat ? `${filterCat} · ${fmtHuf(items.reduce((s, e) => s + e.osszeg, 0))}` : "Tételek";
+  if (!items.length) {
+    $("list").innerHTML = `<div class="empty">${syncing ? "Betöltés…" : "Nincs tétel ebben a hónapban ☕"}</div>`;
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  items.forEach(e => {
     const d = e.datum.slice(5).replace("-", ".") + ".";
     const row = document.createElement("div");
     row.className = "item";
-    row.innerHTML = `<i style="background:${color}"></i>
+    row.innerHTML = `<i style="background:${CAT_COLOR[e.kategoria]}"></i>
       <div class="t"><div class="n"></div><div class="c">${d} · ${e.kategoria}${e.pending ? " · ⏳" : ""}</div></div>
       <div class="a" style="${e.osszeg < 0 ? "color:#2E7D32" : ""}">${fmtHuf(e.osszeg)}</div>`;
     row.querySelector(".n").textContent = e.nev || e.kategoria;
@@ -260,17 +332,26 @@ function renderList() {
       x.onclick = () => removeEntry(e);
       row.appendChild(x);
     }
-    $("list").appendChild(row);
+    frag.appendChild(row);
   });
-  if (items.length > 30) $("list").insertAdjacentHTML("beforeend", `<div class="empty"><span class="pill">+ ${items.length - 30} további – az asztali appban</span></div>`);
+  $("list").innerHTML = "";
+  $("list").appendChild(frag);
+}
+
+function shiftMonth(d) {
+  view.m += d;
+  if (view.m < 1) { view.m = 12; view.y--; }
+  if (view.m > 12) { view.m = 1; view.y++; }
+  filterCat = null;
+  render();
 }
 
 async function removeEntry(e) {
   if (!confirm(`Törlöd ezt a tételt?\n${e.nev || e.kategoria} – ${fmtHuf(e.osszeg)}`)) return;
   try {
     await api("PATCH", `/issues/${e.number}`, { state: "closed", state_reason: "not_planned" });
-    recent = recent.filter(r => r.number !== e.number);
-    renderList();
+    delete all[e.number]; saveAll();
+    render();
     toast("Törölve");
   } catch (err) { toast("⚠ " + (err.status ? err.message : "Nincs internet")); }
 }
@@ -323,12 +404,13 @@ async function save() {
   q.push(entry);
   store.set("kt_queue", q);
   resetForm();
-  renderList();
+  // ugorjunk a tétel hónapjára, hogy rögtön látszódjon
+  view = { y: +entry.datum.slice(0, 4), m: +entry.datum.slice(5, 7) }; filterCat = null;
+  render();
   if (navigator.vibrate) navigator.vibrate(15);
   await flush();
   const left = store.get("kt_queue", []).length;
-  toast(left ? "Elmentve – feltöltöm, amint lesz net ⏳" : `Mentve ✓  ${fmtHuf(entry.osszeg)} · ${entry.kategoria}`);
-  if (!left) loadRecent();
+  toast(left ? "Elmentve – feltöltöm, amint lehet ⏳" : `Mentve ✓  ${fmtHuf(entry.osszeg)} · ${entry.kategoria}`);
 }
 
 // ---------- diktálás ----------
@@ -364,7 +446,7 @@ async function saveSettings() {
     await api("GET", "/issues?per_page=1");
     $("sheet").classList.remove("open");
     toast("Kapcsolat rendben ✓");
-    flush(); loadRecent();
+    await flush(); sync(true);
   } catch (e) { toast("⚠ " + (e.status ? e.message : "Nincs internet")); }
   updateStatus();
 }
@@ -385,14 +467,18 @@ $("save").onclick = save;
 $("openSettings").onclick = openSettings;
 $("s_save").onclick = saveSettings;
 $("s_close").onclick = () => $("sheet").classList.remove("open");
-window.addEventListener("online", () => { flush(); loadRecent(); });
+$("prevMonth").onclick = () => shiftMonth(-1);
+$("nextMonth").onclick = () => shiftMonth(1);
+$("refresh").onclick = () => sync(true);
+window.addEventListener("online", async () => { await flush(); sync(); });
 window.addEventListener("offline", updateStatus);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { flush(); loadRecent(); } });
+document.addEventListener("visibilitychange", async () => { if (!document.hidden) { await flush(); sync(); } });
 
-recent = store.get("kt_recent", []);
+localStorage.removeItem("kt_recent");   // régi változat maradéka
 resetForm();
 updateStatus();
-if (!configured()) openSettings(); else { flush(); loadRecent(); }
+render();
+if (!configured()) openSettings(); else flush().then(() => sync());
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>

@@ -1,5 +1,5 @@
 // Egyszerű offline gyorsítótár az app fájljaihoz (a GitHub API-t sosem cache-eli)
-const CACHE = "kiadasok-v1";
+const CACHE = "kiadasok-v2";
 const FILES = ["./", "index.html", "parse.js", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
